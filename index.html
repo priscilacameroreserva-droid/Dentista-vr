@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>DENTISTA VR</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#07131d;color:#eafaff;font-family:Arial,sans-serif}canvas{display:block}
+#hud{position:fixed;inset:0;pointer-events:none}.panel{pointer-events:auto;background:#071a28dd;border:1px solid #39d8e8aa;border-radius:16px;padding:14px;box-shadow:0 0 28px #00cfe533;backdrop-filter:blur(10px)}
+#menu{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(92vw,440px);text-align:center}
+h1{margin:0 0 5px;font-size:30px;letter-spacing:3px;color:#75f4ff}p{color:#b7d5df;line-height:1.45;font-size:14px}
+button{border:0;border-radius:12px;padding:13px 18px;background:linear-gradient(120deg,#00bcd4,#2877e8);color:white;font-weight:bold;font-size:15px;margin:5px;cursor:pointer}
+button.secondary{background:#18374a;border:1px solid #4bbacb}
+#status{position:absolute;left:12px;top:12px;max-width:calc(100vw - 24px);font-size:12px}
+#help{position:absolute;bottom:12px;left:12px;right:12px;text-align:center;font-size:12px;color:#c1dbe4;text-shadow:0 2px 5px #000}
+#tools{position:absolute;right:12px;top:12px;display:none;max-width:170px}
+#toast{position:absolute;bottom:55px;left:50%;transform:translateX(-50%);font-weight:bold;color:#7ff7ff;text-shadow:0 2px 8px #000}
+@media(max-height:500px){#menu{padding:8px}h1{font-size:22px}p{margin:6px}}
+</style>
+</head>
+<body>
+<div id="hud">
+ <div id="status" class="panel">DENTISTA VR • Protótipo 0.1</div>
+ <div id="menu" class="panel">
+  <h1>DENTISTA VR</h1><div style="color:#79eefa;font-size:12px;letter-spacing:4px">CLÍNICA ODONTOLÓGICA</div>
+  <p>Entre no consultório, explore o ambiente e pratique o atendimento odontológico em realidade virtual.</p>
+  <button id="start">ENTRAR NO CONSULTÓRIO</button><br>
+  <button id="vr" class="secondary">INICIAR MODO VR</button>
+  <p>Controle PS4: analógico esquerdo para andar • R2 para interagir/usar ferramenta.</p>
+ </div>
+ <div id="tools" class="panel"><b>INSTRUMENTOS</b><br><button id="mirror" class="secondary">Espelho</button><button id="drill" class="secondary">Caneta odontológica</button><button id="probe" class="secondary">Sonda</button></div>
+ <div id="toast"></div>
+ <div id="help">WASD / setas: andar • Arraste a tela: olhar • R2 / Espaço: interagir • Toque nos instrumentos para selecionar</div>
+</div>
+<script type="module">
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+let scene,camera,renderer,started=false, yaw=0,pitch=0,move={x:0,z:0},selected='Espelho',held=false,tool;
+const menu=document.querySelector('#menu'),tools=document.querySelector('#tools'),toast=document.querySelector('#toast'),status=document.querySelector('#status');
+const say=t=>{toast.textContent=t;clearTimeout(say.timer);say.timer=setTimeout(()=>toast.textContent='',2200)};
+function mat(color,rough=.8,metal=0){return new THREE.MeshStandardMaterial({color,roughness:rough,metalness:metal})}
+function box(w,h,d,x,y,z,color){const o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat(color));o.position.set(x,y,z);scene.add(o);return o}
+function cylinder(rt,rb,h,x,y,z,color){const o=new THREE.Mesh(new THREE.CylinderGeometry(rt,rb,h,24),mat(color,.35,.25));o.position.set(x,y,z);scene.add(o);return o}
+function init(){
+ scene=new THREE.Scene();scene.background=new THREE.Color(0x9ab9c4);scene.fog=new THREE.Fog(0x9ab9c4,12,30);
+ camera=new THREE.PerspectiveCamera(72,innerWidth/innerHeight,.1,100);camera.position.set(0,1.65,5);
+ renderer=new THREE.WebGLRenderer({antialias:true});renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.setSize(innerWidth,innerHeight);renderer.xr.enabled=true;renderer.shadowMap.enabled=true;document.body.appendChild(renderer.domElement);
+ scene.add(new THREE.HemisphereLight(0xdaf7ff,0x52616b,2));
+ const light=new THREE.DirectionalLight(0xffffff,2.2);light.position.set(-3,7,5);light.castShadow=true;scene.add(light);
+ box(14,.2,14,0,-.12,0,0xdce7e8);
+ for(let x=-6;x<=6;x+=2)for(let z=-6;z<=6;z+=2)box(1.96,.012,1.96,x,-.005,z,(x+z)%4===0?0xe9f0ef:0xdce6e7);
+ box(14,4,.2,0,2,-7,0xe8f0ef);box(.2,4,14,-7,2,0,0xd9e8eb);box(.2,4,14,7,2,0,0xd9e8eb);
+ // janela e armários
+ box(3,1.5,.08,-3,2.6,-6.86,0x72c9e8);box(3.2,.12,.16,-3,1.8,-6.7,0xffffff);
+ box(2.5,1.4,.7,4,1,-5.9,0x8bb7c2);box(2.5,.12,.8,4,1.75,-5.9,0xffffff);
+ for(let i=0;i<4;i++)box(.08,1.2,.72,2.8+i*.8,1,-5.5,0x4c7a87);
+ // cadeira odontológica
+ box(1.5,.22,2.2,0,.85,-1.4,0x168fa7);box(1.45,.18,1.15,0,1.15,-2.15,0x1bb4c5);box(1.35,.18,.8,0,1.65,-2.8,0x168fa7);
+ cylinder(.16,.22,.9,0,.4,-1.3,0x879da5);box(1.9,.12,.7,0,.16,-1.3,0x7c9098);
+ // paciente estilizado deitado
+ const head=new THREE.Mesh(new THREE.SphereGeometry(.28,24,16),mat(0xc98f70));head.position.set(0,1.92,-3.05);scene.add(head);
+ box(.58,.48,1.1,0,1.62,-2.05,0x356b86);
+ // bancada e instrumentos
+ box(3,.14,.75,-3,1.1,-2.4,0xffffff);box(.12,1.1,.12,-4.3,.55,-2.4,0x607c87);box(.12,1.1,.12,-1.7,.55,-2.4,0x607c87);
+ cylinder(.045,.045,.8,-3,1.55,-2.4,0x9dd8e2);
+ // luminária
+ cylinder(.05,.05,1.1,1.1,2.6,-2.5,0xb9cbd0);const lamp=new THREE.Mesh(new THREE.SphereGeometry(.35,20,12),mat(0xf7f3d4));lamp.position.set(1.1,2.05,-2.5);scene.add(lamp);
+ // porta e placa
+ box(1.5,2.8,.12,5.8,1.4,2,0x6b8790);box(1,.35,.08,5.8,2.4,1.91,0x22a9ba);
+ const sign=makeText('CONSULTÓRIO',0x07566b);sign.position.set(-3,2.5,-6.7);scene.add(sign);
+ tool=new THREE.Group();scene.add(tool);const shaft=new THREE.Mesh(new THREE.CylinderGeometry(.045,.06,.65,16),mat(0xb7dce4,.25,.7));shaft.rotation.x=Math.PI/2;shaft.position.z=-.35;tool.add(shaft);const tip=new THREE.Mesh(new THREE.ConeGeometry(.07,.18,16),mat(0xefffff,.2,.6));tip.rotation.x=-Math.PI/2;tip.position.z=-.76;tool.add(tip);tool.visible=false;
+ window.addEventListener('resize',resize);renderer.setAnimationLoop(loop);
+}
+function makeText(txt,color){const c=document.createElement('canvas');c.width=512;c.height=96;const ctx=c.getContext('2d');ctx.fillStyle='#ffffff';ctx.fillRect(0,0,512,96);ctx.fillStyle='#'+color.toString(16).padStart(6,'0');ctx.font='bold 42px Arial';ctx.textAlign='center';ctx.fillText(txt,256,62);const t=new THREE.CanvasTexture(c);return new THREE.Mesh(new THREE.PlaneGeometry(2.5,.47),new THREE.MeshBasicMaterial({map:t}))}
+function resize(){if(!camera)return;camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)}
+function loop(){
+ if(started){
+  const speed=.075;const forward=new THREE.Vector3(-Math.sin(yaw),0,-Math.cos(yaw));const right=new THREE.Vector3(Math.cos(yaw),0,-Math.sin(yaw));
+  camera.position.addScaledVector(forward,move.z*speed);camera.position.addScaledVector(right,move.x*speed);
+  camera.position.x=THREE.MathUtils.clamp(camera.position.x,-5.8,5.8);camera.position.z=THREE.MathUtils.clamp(camera.position.z,-5.8,5.8);
+  camera.rotation.order='YXZ';camera.rotation.y=yaw;camera.rotation.x=pitch;
+  const gp=navigator.getGamepads?.()||[];let g=[...gp].find(x=>x);if(g){const ax=g.axes||[];move.x=Math.abs(ax[0]||0)>.16?ax[0]:0;move.z=Math.abs(ax[1]||0)>.16?ax[1]:0;if(g.buttons?.[7]?.pressed&&!held){interact();held=true}else if(!g.buttons?.[7]?.pressed)held=false;}
+  if(tool.visible){tool.position.copy(camera.position);tool.quaternion.copy(camera.quaternion);tool.translateX(.35);tool.translateY(-.25);tool.translateZ(-.55);}
+ }
+ renderer.render(scene,camera);
+}
+function interact(){say(selected==='Caneta odontológica'?'Caneta odontológica ativada!':'Você está usando: '+selected+'!');}
+function start(){if(started)return;started=true;menu.style.display='none';tools.style.display='block';say('Bem-vindo ao consultório! Explore o ambiente.')}
+document.querySelector('#start').onclick=start;
+document.querySelector('#vr').onclick=async()=>{start();try{if(!navigator.xr)throw Error('Este navegador não disponibilizou WebXR.');const ok=await navigator.xr.isSessionSupported('immersive-vr');if(!ok)throw Error('Este aparelho/navegador não oferece sessão WebXR imersiva.');const session=await navigator.xr.requestSession('immersive-vr',{optionalFeatures:['local-floor','bounded-floor']});await renderer.xr.setSession(session);say('Modo VR iniciado!');}catch(e){say(e.message);}};
+document.querySelector('#mirror').onclick=()=>{selected='Espelho';tool.visible=true;say('Espelho selecionado')};
+document.querySelector('#drill').onclick=()=>{selected='Caneta odontológica';tool.visible=true;say('Caneta odontológica selecionada')};
+document.querySelector('#probe').onclick=()=>{selected='Sonda';tool.visible=true;say('Sonda selecionada')};
+addEventListener('keydown',e=>{if(e.key==='w'||e.key==='ArrowUp')move.z=-1;if(e.key==='s'||e.key==='ArrowDown')move.z=1;if(e.key==='a'||e.key==='ArrowLeft')move.x=-1;if(e.key==='d'||e.key==='ArrowRight')move.x=1;if(e.code==='Space')interact()});
+addEventListener('keyup',e=>{if(['w','s','ArrowUp','ArrowDown'].includes(e.key))move.z=0;if(['a','d','ArrowLeft','ArrowRight'].includes(e.key))move.x=0});
+let last=null;renderer?.domElement?.addEventListener('touchstart',e=>{if(e.touches.length===1)last=[e.touches[0].clientX,e.touches[0].clientY]},{passive:true});
+addEventListener('touchmove',e=>{if(!last||e.touches.length!==1)return;const t=e.touches[0];yaw-=(t.clientX-last[0])*.004;pitch=THREE.MathUtils.clamp(pitch-(t.clientY-last[1])*.004,-1.2,1.2);last=[t.clientX,t.clientY]},{passive:true});
+addEventListener('touchend',()=>last=null);
+init();
+</script>
+</body></html>
